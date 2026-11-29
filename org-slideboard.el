@@ -3,7 +3,7 @@
 ;; Copyright (C) 2014 John Kitchin
 ;; Copyright (C) 2026 Vikas Rawal
 
-;; Author: Vikas Rawal <vikasrawal@XKgmail.com>
+;; Author: Vikas Rawal <vikasrawal@gmail.com>
 ;; Assisted-by: Claude Code:claude-opus-5-5
 ;; Maintainer: Vikas Rawal <vikasrawal@gmail.com>
 ;; Version: 0.1.0
@@ -66,6 +66,7 @@
 (require 'face-remap)
 (require 'subr-x)
 (require 'seq)
+(require 'text-property-search)
 
 ;;* Variables
 
@@ -883,7 +884,7 @@ understood, e.g. \\vspace{1cm} or \\vspace*{2\\baselineskip}."
 (defun org-slideboard--hide-or-space (beg end)
   "Hide the line from BEG to END, or show it as space if it is a \\vspace.
 A line with a positive \\vspace is shown as blank space of that height
-(see `org-slideboard--vspace-lines'), in units of the line height, so it
+\\(see `org-slideboard--vspace-lines'), in units of the line height, so it
 grows with the text; a negative one is hidden like other clutter."
   (let ((lines (org-slideboard--vspace-lines (buffer-substring-no-properties beg end))))
     (if (and lines (> lines 0))
@@ -4683,7 +4684,7 @@ last step.  It can be set for one file with #+SLIDEBOARD: export-steps:last."
 
 (defun org-slideboard--export-steps-p (value)
   "Return non-nil if VALUE is a valid `org-slideboard-export-steps'."
-  (memq value '(all last)))
+  (or (eq value 'all) (eq value 'last)))
 (put 'org-slideboard-export-steps 'safe-local-variable #'org-slideboard--export-steps-p)
 
 (defun org-slideboard--export-page (dir i)
