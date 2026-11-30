@@ -555,7 +555,7 @@ Put the cursor in the code and press =C-c C-c=: the block runs, and the slide
 is shown again with the new results.
 
 #+begin_src emacs-lisp :exports both :results output
-(princ (format "This block last ran at %s" (format-time-string "%H:%M:%S")))
+  (princ (format "This block last ran at %s" (format-time-string "%H:%M:%S")))
 #+end_src
 
 #+RESULTS:
@@ -575,11 +575,11 @@ between them to give one more room; the slide remembers it, and =M-ESC 0=
 puts it back.
 
 #+begin_src emacs-lisp :exports both
-(let ((prices '(1.20 0.50 6.00))
-      (sold '(120 200 12)))
-  (cl-loop for p in prices
-           for s in sold
-           sum (* p s)))
+  (let ((prices '(1.20 0.50 6.00))
+        (sold '(120 200 12)))
+    (cl-loop for p in prices
+             for s in sold
+             sum (* p s)))
 #+end_src
 
 #+RESULTS:

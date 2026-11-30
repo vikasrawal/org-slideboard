@@ -356,6 +356,10 @@ part of the width or height it shares with its neighbours.")
 (defvar org-slideboard--saved-divider-width nil
   "The frame's `right-divider-width' before the show.")
 
+(defvar org-slideboard--saved-frame-style nil
+  "What `org-slideboard--style-frame' changed, to be put back after the show.
+A list of (FACE ATTRIBUTE VALUE), and (minibuffer WINDOW SCROLL-BARS).")
+
 (defvar org-slideboard--resize-timer nil
   "Timer that shows the slide again after its frames were resized.")
 
@@ -460,10 +464,20 @@ The line is the mode line of the upper window in this face; its
 :height sets the thickness and its :background the colour."
   :group 'org-slideboard)
 
-(defcustom org-slideboard-divider-width 6
+(defface org-slideboard-column-divider
+  '((((background dark)) :foreground "gray30")
+    (t :foreground "gray80"))
+  "Face of the line between frames side by side during the show.
+Only its :foreground is used, as the colour of the line; its thickness
+is `org-slideboard-divider-width'."
+  :group 'org-slideboard)
+
+(defcustom org-slideboard-divider-width 2
   "Width in pixels of the line between frames side by side during the show.
-It is Emacs's window divider, which can be dragged with the mouse to
-change the widths of the frames; see `org-slideboard--frame-shares'."
+It is Emacs's window divider, drawn in face
+`org-slideboard-column-divider', and can be dragged with the mouse to
+change the widths of the frames; see `org-slideboard--frame-shares'.
+A wider line is easier to grab."
   :type 'natnum
   :group 'org-slideboard)
 
@@ -2107,8 +2121,9 @@ folding them too would show Org's ellipsis in their place."
       (org-cycle-hide-drawers 'all))))
 
 (defun org-slideboard--hide-mode-line (win)
-  "Hide the mode line of WIN for the column layout."
+  "Hide the mode line and the scroll bars of WIN for the column layout."
   (set-window-parameter win 'mode-line-format 'none)
+  (set-window-scroll-bars win nil nil nil nil)
   (push win org-slideboard--windows))
 
 (defun org-slideboard--divider (win)
@@ -2119,6 +2134,45 @@ WIN's hidden mode line is shown again, as an empty line in that face."
     (dolist (face '(mode-line mode-line-active mode-line-inactive))
       (push (list face 'org-slideboard-divider) face-remapping-alist))
     (force-mode-line-update)))
+
+(defun org-slideboard--style-frame ()
+  "Make the lines between the windows of this frame thin and flat, for the show.
+The window dividers are drawn in the colour of
+`org-slideboard-column-divider' (Emacs draws a divider of three pixels
+or more with a lighter first and a darker last pixel), the fringes take
+the background of the text so they do not show as grey bands next to
+them, and the minibuffer has no scroll bar.  The faces are changed for
+this frame only.  See `org-slideboard--unstyle-frame'."
+  (unless org-slideboard--saved-frame-style
+    (let ((frame (selected-frame))
+          (colour (face-foreground 'org-slideboard-column-divider nil t))
+          (bg (face-background 'default nil t))
+          (mini (minibuffer-window)))
+      (dolist (spec (append
+                     (and colour
+                          (mapcar (lambda (f) (list f :foreground colour))
+                                  '(window-divider window-divider-first-pixel
+                                                   window-divider-last-pixel)))
+                     (and bg (list (list 'fringe :background bg)))))
+        (pcase-let ((`(,face ,attr ,value) spec))
+          (push (list face attr (face-attribute face attr frame))
+                org-slideboard--saved-frame-style)
+          (set-face-attribute face frame attr value)))
+      (when (window-live-p mini)
+        (push (list 'minibuffer mini (window-scroll-bars mini))
+              org-slideboard--saved-frame-style)
+        (set-window-scroll-bars mini nil nil nil nil)))))
+
+(defun org-slideboard--unstyle-frame ()
+  "Undo `org-slideboard--style-frame' in this frame."
+  (dolist (entry org-slideboard--saved-frame-style)
+    (pcase entry
+      (`(minibuffer ,win ,_)
+       (when (window-live-p win)
+         (set-window-scroll-bars win nil t nil t)))
+      (`(,face ,attr ,value)
+       (set-face-attribute face (selected-frame) attr value))))
+  (setq org-slideboard--saved-frame-style nil))
 
 (defun org-slideboard--apply-margins (win)
   "Give window WIN the margins of the slide on the outer edges it touches.
@@ -2678,7 +2732,9 @@ must be the base buffer, narrowed to the slide."
   (setq org-slideboard--column-buffers '())
   (dolist (win (window-list))
     (set-window-margins win nil nil)
-    (set-window-fringes win nil nil)))
+    (set-window-fringes win nil nil)
+    ;; back to the frame's scroll bars
+    (set-window-scroll-bars win nil t nil t)))
 
 ;;** Per-file settings
 
@@ -4239,7 +4295,8 @@ presentation buffer, widened."
   (unless org-slideboard--saved-divider-width
     (setq org-slideboard--saved-divider-width
           (or (frame-parameter nil 'right-divider-width) 0)))
-  (set-frame-parameter nil 'right-divider-width org-slideboard-divider-width))
+  (set-frame-parameter nil 'right-divider-width org-slideboard-divider-width)
+  (org-slideboard--style-frame))
 
 ;;;###autoload
 (defun org-slideboard-open-slide ()
@@ -4366,6 +4423,7 @@ Slides are found by position, not title, since titles can repeat."
   (when org-slideboard--saved-divider-width
     (set-frame-parameter nil 'right-divider-width org-slideboard--saved-divider-width)
     (setq org-slideboard--saved-divider-width nil))
+  (org-slideboard--unstyle-frame)
   ;; the text size goes back to what it was when the show started
   (org-slideboard--clear-frame-sizes)
   (when (and org-slideboard--start-text-scale org-slideboard-presentation-file)

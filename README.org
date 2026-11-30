@@ -518,7 +518,8 @@ that does not suit the content, change it during the show:
 
 - *Drag with the mouse* the line between two frames: the grey bar between
   code and results one above the other, or the divider between frames side
-  by side (=org-slideboard-divider-width=, 6 pixels, only during the show).
+  by side (=org-slideboard-divider-width=, 2 pixels, only during the show, in
+  face =org-slideboard-column-divider=).
 - *Or use Emacs's keys* in a frame: =C-x ^= makes it taller, =C-x }= and
   =C-x {= wider and narrower.
 
@@ -1268,7 +1269,7 @@ that is in effect (the local one if there is one).
 | =org-slideboard-title-text-scale=          | 2                                              | text size of slide titles                                          |
 | =org-slideboard-title-space=               | 0.25                                           | extra space below slide titles, as a fraction of their height      |
 | =org-slideboard-zoom-resizes-frame=        | t                                              | Emacs's zoom keys resize the selected frame for the show           |
-| =org-slideboard-divider-width=             | 6                                              | width in pixels of the draggable line between frames side by side  |
+| =org-slideboard-divider-width=             | 2                                              | width in pixels of the draggable line between frames side by side  |
 | =org-slideboard-image-width-fraction=      | 0.8                                            | maximum image width, as a fraction of the window width             |
 | =org-slideboard-image-height-fraction=     | 0.8                                            | maximum image height, as a fraction of the window height           |
 | =org-slideboard-hide-clutter=              | t                                              | hide drawers, keywords, src blocks and raw LaTeX                   |
