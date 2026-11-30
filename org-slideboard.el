@@ -833,8 +833,7 @@ Used to reset the state after the show.")
   "Windows whose mode-line was hidden for a column layout.")
 
 (defvar org-slideboard-mode)
-(declare-function flyspell-mode-on "flyspell")
-(declare-function flyspell-mode-off "flyspell")
+(declare-function flyspell-mode "flyspell" (&optional arg))
 
 ;;* Functions
 (defun org-slideboard--base-buffer ()
@@ -1394,10 +1393,14 @@ may come between.  See
           (setq size (org-slideboard--image-size (match-string 2)))))
       size)))
 
-(declare-function edraw-org-link-at-point "edraw-org" ())
-(declare-function edraw-org-link-object-link-properties "edraw-org"
+(declare-function edraw-org-link-at-point "ext:edraw-org" ())
+(declare-function edraw-org-link-object-link-properties "ext:edraw-org"
                   (link-object noerror &optional use-normal-file-link-p))
-(declare-function edraw-org-link-props-image-data-or-file "edraw-org" (link-props))
+(declare-function edraw-org-link-props-image-data-or-file "ext:edraw-org" (link-props))
+(declare-function edraw-org-link-image-mode "ext:edraw-org" (&optional arg))
+;; Org 9.8 and later; checked with `fboundp' before use
+(declare-function org-link-preview-clear "ol" (&optional beg end))
+(declare-function org-link-preview-region "ol" (&optional include-linked refresh beg end))
 
 (defun org-slideboard--image-overlay (beg end image-spec win max-w max-h)
   "Show the image IMAGE-SPEC over BEG to END, sized for window WIN.
@@ -1697,20 +1700,21 @@ and cleared otherwise; el-easydraw's drawings likewise."
       (if org
           (org-slideboard--org-images)
         (cond ((fboundp 'org-link-preview-clear)
-               (funcall 'org-link-preview-clear (point-min) (point-max)))
+               (org-link-preview-clear (point-min) (point-max)))
               ((fboundp 'org-remove-inline-images)
-               (with-no-warnings (org-remove-inline-images)))))
+               (with-suppressed-warnings ((obsolete org-remove-inline-images))
+                 (org-remove-inline-images)))))
       (when (fboundp 'edraw-org-link-image-mode)
         (let ((now (and (boundp 'edraw-org-link-image-mode)
                         (symbol-value 'edraw-org-link-image-mode))))
           (unless (eq (and edraw t) (and now t))
-            (funcall 'edraw-org-link-image-mode (if edraw 1 -1))))))))
+            (edraw-org-link-image-mode (if edraw 1 -1))))))))
 
 (defun org-slideboard--org-images ()
   "Redisplay Org inline images in the current buffer the normal way."
   (if (fboundp 'org-link-preview-region)
       (org-link-preview-region nil t (point-min) (point-max))
-    (with-no-warnings
+    (with-suppressed-warnings ((obsolete org-display-inline-images))
       (org-display-inline-images nil t (point-min) (point-max)))))
 
 (defun org-slideboard--frame-offset (pos)
@@ -1827,9 +1831,10 @@ to be left out, or when the process in
 (defvar org-latex-preview-overlay-update-functions)
 (defvar org-latex-preview-process-precompile)
 (defvar org-latex-compiler)
-(declare-function org-latex-preview--get-preamble "org-latex-preview" (&optional buf))
-(declare-function org-latex-preview-clear-overlays "org-latex-preview" (&optional beg end))
-(declare-function org-latex-preview "org-latex-preview" (&optional mode))
+;; The newer LaTeX preview system (org-latex-preview.el), not yet in a
+;; released Org; checked with `fboundp' before use
+(declare-function org-latex-preview--get-preamble "ext:org-latex-preview" (&optional buf))
+(declare-function org-latex-preview-clear-overlays "ext:org-latex-preview" (&optional beg end))
 
 (defun org-slideboard--new-latex-preview-p ()
   "Return non-nil if Org has the `org-latex-preview' library.
@@ -1969,10 +1974,7 @@ Images already made are placed at once, the others when LaTeX is done;
                      ;; lines, so make images with another preamble
                      ;; get other file names
                      :org-slideboard-header (and header (sha1 header)))))
-    (ignore-errors
-      (if (fboundp 'org-latex-preview)
-          (org-latex-preview '(16))
-        (with-no-warnings (org-preview-latex-fragment '(4)))))
+    (ignore-errors (org-latex-preview '(16)))
     (setq org-slideboard--latex-point
           (org-slideboard--measure-latex-point
            (list proc org-slideboard-latex-scale (and header (sha1 header))))))
@@ -2002,7 +2004,7 @@ current preview settings, and cached in `org-slideboard--latex-point-pixels'."
                                                  org-format-latex-options
                                                  (current-buffer) proc)
                        (cdr (image-size (create-image file nil nil :scale 1) t)))))
-        (ignore-errors (delete-file file))
+        (ignore-error file-error (delete-file file))
         (when (and (numberp height) (> height 0))
           (push (cons key (/ height 10.0)) org-slideboard--latex-point-pixels)
           (/ height 10.0)))))
@@ -2237,7 +2239,9 @@ PART is a string with %-escapes or a function, see
 `org-slideboard-footline'; FIELDS is from
 `org-slideboard--footline-fields'."
   (cond
-   ((functionp part) (format "%s" (or (ignore-errors (funcall part)) "")))
+   ((functionp part) (format "%s" (or (with-demoted-errors "org-slideboard footline: %S"
+                                          (funcall part))
+                                        "")))
    ((stringp part)
     (replace-regexp-in-string
      "%\\(.\\)"
@@ -2515,8 +2519,9 @@ It is at most `org-slideboard-header-height' of the frame."
            (delta (- (min need most) (window-body-height win t)))
            (window-min-height 1)
            (window-resize-pixelwise t))
-      (unless (zerop delta)
-        (ignore-errors (window-resize win delta nil nil t))))))
+      (when (and (not (zerop delta))
+                 (= (window-resizable win delta nil nil t) delta))
+        (window-resize win delta nil nil t)))))
 
 (defun org-slideboard--align-footline (win)
   "Centre the middle part of the information strip in WIN, right-align the last.
@@ -2892,7 +2897,7 @@ Also turn off the modes in `org-slideboard-disable-modes', and remap
 the faces in `org-slideboard-face-remaps'."
   (org-slideboard--disable-modes)
   (dolist (mode org-slideboard-beautify-modes)
-    (ignore-errors
+    (with-demoted-errors "org-slideboard: %S"
       (unless (fboundp mode)
         (require (intern (string-remove-suffix "-mode" (symbol-name mode))) nil t))
       (when (and (fboundp mode) (not (org-slideboard--mode-on-p mode)))
@@ -2924,7 +2929,7 @@ removes them."
   (unless org-slideboard--face-cookies
     (dolist (entry org-slideboard-face-remaps)
       ;; a bad entry should not stop the show
-      (ignore-errors
+      (with-demoted-errors "org-slideboard face remap: %S"
         (push (apply #'face-remap-add-relative (car entry) (cdr entry))
               org-slideboard--face-cookies)))))
 
@@ -2932,7 +2937,7 @@ removes them."
   "Turn off the modes in `org-slideboard-disable-modes' in this buffer.
 They are recorded so `org-slideboard--unbeautify' can turn them on again."
   (dolist (mode org-slideboard-disable-modes)
-    (ignore-errors
+    (with-demoted-errors "org-slideboard: %S"
       (when (and (fboundp mode) (org-slideboard--mode-on-p mode))
         (funcall mode -1)
         (push mode org-slideboard--disabled)))))
@@ -2942,11 +2947,11 @@ They are recorded so `org-slideboard--unbeautify' can turn them on again."
   (mapc #'face-remap-remove-relative org-slideboard--face-cookies)
   (setq org-slideboard--face-cookies nil)
   (dolist (mode org-slideboard--disabled)
-    (ignore-errors (funcall mode 1)))
+    (with-demoted-errors "org-slideboard: %S" (funcall mode 1)))
   (setq org-slideboard--disabled nil)
   (when org-slideboard--beautified
     (dolist (mode org-slideboard--beautified)
-      (ignore-errors
+      (with-demoted-errors "org-slideboard: %S"
         (if (memq mode '(org-hide-emphasis-markers org-hide-macro-markers))
             (kill-local-variable mode)
           (funcall mode -1)
@@ -3359,6 +3364,11 @@ For `org-babel-after-execute-hook' during the show."
     (let ((pos (and org-slideboard-code-mode (point))))
       (run-at-time 0 nil #'org-slideboard--refresh-slide pos))))
 
+(defvar ess-ask-for-ess-directory)
+(declare-function R "ext:ess-r-mode" (&optional start-args))
+(declare-function python-shell-get-process "python" ())
+(declare-function run-python "python" (&optional cmd dedicated show))
+
 (defun org-slideboard--start-R ()
   "Return the buffer of a running R process, started with ESS if needed."
   (or (cl-find-if (lambda (b)
@@ -3366,20 +3376,18 @@ For `org-babel-after-execute-hook' during the show."
                          (get-buffer-process b)))
                   (buffer-list))
       (when (or (fboundp 'R) (require 'ess-r-mode nil t))
-        (with-no-warnings
-          (let ((ess-ask-for-ess-directory nil))
-            (let ((buf (R)))
-              (if (bufferp buf) buf (current-buffer))))))))
+        (let ((ess-ask-for-ess-directory nil))
+          (let ((buf (R)))
+            (if (bufferp buf) buf (current-buffer)))))))
 
 (defun org-slideboard--start-python ()
   "Return the buffer of a running Python shell, started if needed."
   (require 'python)
-  (with-no-warnings
-    (let ((proc (or (python-shell-get-process)
-                    (run-python nil nil nil))))
-      (cond ((processp proc) (process-buffer proc))
-            ((bufferp proc) proc)
-            (t (get-buffer "*Python*"))))))
+  (let ((proc (or (python-shell-get-process)
+                  (run-python nil nil nil))))
+    (cond ((processp proc) (process-buffer proc))
+          ((bufferp proc) proc)
+          (t (get-buffer "*Python*")))))
 
 (defun org-slideboard--src-repl (info)
   "Return a REPL buffer for the source block with INFO, starting one if needed.
@@ -3396,29 +3404,36 @@ See `org-slideboard-src-repl-functions'."
 (defvar org-slideboard--scaled-buffers '()
   "Buffers whose text scale was changed for editing during the show.")
 
-(defvar org-src--beg-marker)
+(defun org-slideboard--src-edit-start ()
+  "Return a marker at the start of the block edited in this buffer, or nil.
+It is nil if this is not an editing buffer, or its Org buffer is gone."
+  (let ((src (and (org-src-edit-buffer-p)
+                  ;; signals an error when there is no source buffer
+                  (condition-case nil (org-src-source-buffer) (error nil)))))
+    (when (buffer-live-p src)
+      ;; `org-src-do-at-code-block' moves point in the Org buffer
+      (let ((old (with-current-buffer src (point))))
+        (prog1 (org-src-do-at-code-block (point-marker))
+          (with-current-buffer src (goto-char old)))))))
 
 (defun org-slideboard--src-edit-setup ()
   "Show a block opened for editing during the show next to its REPL.
 For `org-src-mode-hook'."
-  (when (and org-src-mode org-slideboard--running
-             (boundp 'org-src--beg-marker)
-             (markerp org-src--beg-marker)
-             (buffer-live-p (marker-buffer org-src--beg-marker))
-             org-slideboard-presentation-file
-             (with-current-buffer (marker-buffer org-src--beg-marker)
-               (equal (buffer-file-name (org-slideboard--base-buffer))
-                      (expand-file-name org-slideboard-presentation-file))))
-    (let* ((edit (current-buffer))
-           ;; local to the editing buffer, so read it here
-           (marker org-src--beg-marker)
-           (info (with-current-buffer (marker-buffer marker)
-                   (save-excursion
-                     (goto-char marker)
-                     (ignore-errors (org-babel-get-src-block-info 'no-eval))))))
-      (add-hook 'kill-buffer-hook #'org-slideboard--src-edit-done nil t)
-      ;; lay out after Org has shown the editing buffer
-      (run-at-time 0 nil #'org-slideboard--src-edit-layout edit info))))
+  (let ((start (and org-src-mode org-slideboard--running
+                    org-slideboard-presentation-file
+                    (org-slideboard--src-edit-start))))
+    (when (and start
+               (with-current-buffer (marker-buffer start)
+                 (equal (buffer-file-name (org-slideboard--base-buffer))
+                        (expand-file-name org-slideboard-presentation-file))))
+      (let ((edit (current-buffer))
+            (info (with-current-buffer (marker-buffer start)
+                    (save-excursion
+                      (goto-char start)
+                      (ignore-errors (org-babel-get-src-block-info 'no-eval))))))
+        (add-hook 'kill-buffer-hook #'org-slideboard--src-edit-done nil t)
+        ;; lay out after Org has shown the editing buffer
+        (run-at-time 0 nil #'org-slideboard--src-edit-layout edit info)))))
 
 (defun org-slideboard--src-edit-layout (edit info)
   "Show the editing buffer EDIT on the left and the REPL for INFO on the right."
@@ -3449,9 +3464,8 @@ For `org-src-mode-hook'."
 (defun org-slideboard--src-edit-done ()
   "Show the slide again when the editing buffer is closed.
 For the buffer-local `kill-buffer-hook' of the editing buffer."
-  (let ((pos (and (boundp 'org-src--beg-marker)
-                  (markerp org-src--beg-marker)
-                  (marker-position org-src--beg-marker))))
+  (let ((pos (let ((start (org-slideboard--src-edit-start)))
+               (and start (marker-position start)))))
     (run-at-time 0 nil #'org-slideboard--refresh-slide pos)))
 
 ;;** Tables
@@ -3602,9 +3616,8 @@ For `org-export-filter-table-functions', see
        (concat "[ \t]*&[ \t]*" org-slideboard--span-drop) "" text t t)
     text))
 
-(with-eval-after-load 'ox
-  (add-hook 'org-export-before-parsing-functions #'org-slideboard--export-table-spans)
-  (add-hook 'org-export-filter-table-functions #'org-slideboard--export-drop-cells))
+(add-hook 'org-export-before-parsing-functions #'org-slideboard--export-table-spans)
+(add-hook 'org-export-filter-table-functions #'org-slideboard--export-drop-cells)
 
 (defun org-slideboard--table-line-cells ()
   "Return the cells of the table line at point, as (BEG . END) pairs.
@@ -4054,8 +4067,7 @@ On a title or section page, show that page again."
 
     ;; setup the text
     (switch-to-buffer (current-buffer))
-    (with-no-warnings
-      (if (fboundp 'org-fold-show-subtree) (org-fold-show-subtree) (org-slideboard-subtree)))
+    (org-fold-show-subtree)
     ;; blocks are not folded: code that is not wanted is hidden instead,
     ;; see `org-slideboard-src-display'
     (setq org-slideboard--slide-src (org-slideboard--src-setting (point)))
@@ -4449,11 +4461,11 @@ being shown at the step it is at."
     (org-mode)
     (erase-buffer)
 
-    (insert (mapconcat 'identity links ""))
+    (insert (mapconcat #'identity links ""))
     (goto-char (point-min))
 
     (use-local-map (copy-keymap org-mode-map))
-    (local-set-key "q" #'(lambda () (interactive) (kill-buffer)))))
+    (local-set-key "q" (lambda () (interactive) (kill-buffer)))))
 
 
 (defun org-slideboard-animate (strings)
@@ -4693,8 +4705,12 @@ Return the file name."
   (message nil)
   (redisplay t)
   (let ((file (expand-file-name (format "page-%04d.pdf" i) dir)))
+    ;; only in Emacs built with Cairo
+    (unless (fboundp 'x-export-frames)
+      (user-error "This Emacs cannot export frames as PDF"))
     (let ((coding-system-for-write 'binary))
-      (write-region (x-export-frames nil 'pdf) nil file nil 'silent))
+      (when (fboundp 'x-export-frames)
+        (write-region (x-export-frames nil 'pdf) nil file nil 'silent)))
     file))
 
 (defun org-slideboard--join-pdfs (files out)
@@ -4838,10 +4854,10 @@ on, and turning it off stops the show.  The keys of the show are in
   (if org-slideboard-mode
       (when (bound-and-true-p flyspell-mode)
         (setq org-slideboard--flyspell t)
-        (flyspell-mode-off))
+        (flyspell-mode -1))
     ;; restore flyspell
     (when org-slideboard--flyspell
-      (flyspell-mode-on)
+      (flyspell-mode 1)
       (setq org-slideboard--flyspell nil))
 
     ;; close the show.
