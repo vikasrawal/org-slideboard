@@ -70,7 +70,8 @@ org-slideboard offers:
 - *Reflowed paragraphs*: hard-wrapped source lines are joined on screen, as
   LaTeX would do.
 - *Clutter hidden*: property drawers, =#+NAME:=, =#+RESULTS:=, =#+ATTR_*:=
-  lines, non-exported source blocks and raw LaTeX lines are not shown.
+  lines, comment lines, non-exported source blocks and raw LaTeX lines are
+  not shown.
 - *Equations sized to the text*: LaTeX math is previewed at the size of
   the text and follows it when the size changes, and beamer-only
   =#+LATEX_HEADER:= lines no longer leak into the equation images.
@@ -1014,6 +1015,9 @@ When =org-slideboard-hide-clutter= is non-nil, the following are hidden:
 - standalone raw LaTeX lines such as =\vspace{-0.5cm}= (but not the lines
   of equations, such as =\begin{equation}=), and =#+BEAMER:= and =#+LATEX:=
   lines; a positive =\vspace= is shown as space (see [[*Vertical space][Vertical space]])
+- commented-out lines: =#+COMMENT:= lines, and lines starting with one
+  or more =#= followed by a space; comments inside code and example
+  blocks stay visible
 - blank lines left at the top of a column
 - the =:slide:= tag
 
@@ -1272,7 +1276,7 @@ that is in effect (the local one if there is one).
 | =org-slideboard-divider-width=             | 2                                              | width in pixels of the draggable line between frames side by side  |
 | =org-slideboard-image-width-fraction=      | 0.8                                            | maximum image width, as a fraction of the window width             |
 | =org-slideboard-image-height-fraction=     | 0.8                                            | maximum image height, as a fraction of the window height           |
-| =org-slideboard-hide-clutter=              | t                                              | hide drawers, keywords, src blocks and raw LaTeX                   |
+| =org-slideboard-hide-clutter=              | t                                              | hide drawers, keywords, comments, src blocks and raw LaTeX         |
 | =org-slideboard-latex-size=                | 0.8                                            | size of equations relative to the text                             |
 | =org-slideboard-latex-scale=               | 4.0                                            | scale at which equation images are rendered                        |
 | =org-slideboard-center-display-math=       | nil                                            | centre display equations                                           |

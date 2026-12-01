@@ -419,9 +419,10 @@ See `org-slideboard--latex-size-setting'.")
 
 (defcustom org-slideboard-hide-clutter t
   "If non-nil, hide beamer and babel clutter during the show.
-That is drawers, keyword lines, source blocks shown only as results,
-stray LaTeX lines and table rows of column width and alignment
-cookies, such as | <l> | <r10> |."
+That is drawers, keyword lines, commented-out lines (#+COMMENT:, and
+#, ##, ### ... followed by a space, outside code blocks), source blocks
+shown only as results, stray LaTeX lines and table rows of column width
+and alignment cookies, such as | <l> | <r10> |."
   :type 'boolean
   :group 'org-slideboard)
 
@@ -1002,6 +1003,20 @@ left alone."
                 "^[ \t]*#\\+\\(?:name\\|results\\|caption\\|beamer\\|latex\\|attr_[a-z]+\\)\\(?:\\[.*\\]\\)?:.*\n?"
                 end t)
           (org-slideboard--hide-or-space (match-beginning 0) (match-end 0)))
+        ;; commented-out lines: #+COMMENT:, and one or more # followed
+        ;; by a space; only in the text, not in code or other verbatim
+        ;; blocks, where # may be the comment of the code
+        (goto-char beg)
+        (while (re-search-forward "^[ \t]*\\(?:#+ \\|#\\+comment:\\).*\n?" end t)
+          (let ((line-beg (match-beginning 0))
+                (line-end (match-end 0)))
+            (when (memq (org-element-type
+                         (save-excursion
+                           (save-match-data
+                             (goto-char line-beg)
+                             (org-element-at-point))))
+                        '(comment keyword paragraph))
+              (org-slideboard--hide-region line-beg line-end))))
         ;; standalone raw LaTeX lines, e.g. \vspace{-0.5cm}, but not
         ;; lines of an equation
         (goto-char beg)
@@ -1613,79 +1628,79 @@ with overlays, so the buffer text is not changed."
   (when (or org-slideboard-list-bullets org-slideboard-hanging-indent)
     (let ((bg (face-background 'default nil t)))
       (org-element-map (org-element-parse-buffer) 'item
-		       (lambda (item)
-			 ;; not an item hidden at this step: the indentation and bullet
-			 ;; are display strings, which would be shown in its place
-			 (unless (invisible-p (org-element-property :begin item))
-			   (if (org-element-property :tag item)
-			       (org-slideboard--style-description-item item)
-			     (save-excursion
-			       (let* ((depth (org-slideboard--list-depth item))
-				      (begin (org-element-property :begin item))
-				      (end (org-element-property :end item))
-				      ;; by the item's own bullet: numbered items can follow
-				      ;; others in a list Org counts as unordered
-				      (ordered (string-match-p "[[:alnum:]]"
-							       (org-element-property :bullet item)))
-				      (bullet-beg (progn (goto-char begin)
-							 (skip-chars-forward " \t")
-							 (point)))
-				      (bullet-end (+ bullet-beg
-						     (length (string-trim-right
-							      (org-element-property :bullet item)))))
-				      (text-beg (progn (goto-char bullet-end)
-						       (skip-chars-forward " \t")
-						       (point)))
-				      (bullets org-slideboard-list-bullets)
-				      (new-bullet
-				       (when (and bullets (not ordered))
-					 (let ((b (nth (mod depth (length bullets)) bullets)))
-					   ;; also accept the old (CHAR . STRING) format
-					   (when (consp b) (setq b (cdr b)))
-					   (if (get-text-property 0 'face b)
-					       b
-					     (propertize b 'face 'org-slideboard-bullet)))))
-				      ;; faded or alerted with its item, see
-				      ;; `org-slideboard--hide-unrevealed'
-				      (look (get-char-property bullet-beg 'org-slideboard-look))
-				      (new-bullet
-				       (if (and new-bullet look)
-					   (propertize (substring-no-properties new-bullet)
-						       'face (list look (get-text-property 0 'face new-bullet)))
-					 new-bullet))
-				      (bullet (or new-bullet
-						  (buffer-substring bullet-beg bullet-end)))
-				      (indent (if org-slideboard-hanging-indent
-						  (make-string (* depth org-slideboard-list-indent) ?\s)
-						(buffer-substring-no-properties begin bullet-beg)))
-				      ov)
-				 ;; indentation (a zero-width overlay when there is none)
-				 (setq ov (make-overlay begin bullet-beg nil t nil))
-				 (overlay-put ov (if (= begin bullet-beg) 'before-string 'display)
-					      indent)
-				 (push ov org-slideboard--hide-overlays)
-				 ;; bullet
-				 (when new-bullet
-				   (setq ov (make-overlay bullet-beg bullet-end nil t nil))
-				   (overlay-put ov 'display new-bullet)
-				   (push ov org-slideboard--hide-overlays))
-				 ;; wrapped lines start under the item text: the prefix is the
-				 ;; indentation, an invisible copy of the bullet (same width)
-				 ;; and the space after it
-				 (when org-slideboard-hanging-indent
-				   (let ((ghost (if (and bg (not (string-prefix-p "unspecified" bg)))
-						    (propertize (substring-no-properties bullet)
-								'face (list (list :foreground bg)
-									    (or (get-text-property 0 'face bullet)
-										(get-char-property bullet-beg 'face))))
-						  (make-string (string-width bullet) ?\s))))
-				     (setq ov (make-overlay text-beg end nil t nil))
-				     (overlay-put ov 'wrap-prefix
-						  (concat indent ghost
-							  (buffer-substring-no-properties bullet-end text-beg)))
-				     ;; nested items lie inside their parent's overlay
-				     (overlay-put ov 'priority (+ 10 depth))
-				     (push ov org-slideboard--hide-overlays))))))))))))
+                       (lambda (item)
+                         ;; not an item hidden at this step: the indentation and bullet
+                         ;; are display strings, which would be shown in its place
+                         (unless (invisible-p (org-element-property :begin item))
+                           (if (org-element-property :tag item)
+                               (org-slideboard--style-description-item item)
+                             (save-excursion
+                               (let* ((depth (org-slideboard--list-depth item))
+                                      (begin (org-element-property :begin item))
+                                      (end (org-element-property :end item))
+                                      ;; by the item's own bullet: numbered items can follow
+                                      ;; others in a list Org counts as unordered
+                                      (ordered (string-match-p "[[:alnum:]]"
+                                                               (org-element-property :bullet item)))
+                                      (bullet-beg (progn (goto-char begin)
+                                                         (skip-chars-forward " \t")
+                                                         (point)))
+                                      (bullet-end (+ bullet-beg
+                                                     (length (string-trim-right
+                                                              (org-element-property :bullet item)))))
+                                      (text-beg (progn (goto-char bullet-end)
+                                                       (skip-chars-forward " \t")
+                                                       (point)))
+                                      (bullets org-slideboard-list-bullets)
+                                      (new-bullet
+                                       (when (and bullets (not ordered))
+                                         (let ((b (nth (mod depth (length bullets)) bullets)))
+                                           ;; also accept the old (CHAR . STRING) format
+                                           (when (consp b) (setq b (cdr b)))
+                                           (if (get-text-property 0 'face b)
+                                               b
+                                             (propertize b 'face 'org-slideboard-bullet)))))
+                                      ;; faded or alerted with its item, see
+                                      ;; `org-slideboard--hide-unrevealed'
+                                      (look (get-char-property bullet-beg 'org-slideboard-look))
+                                      (new-bullet
+                                       (if (and new-bullet look)
+                                           (propertize (substring-no-properties new-bullet)
+                                                       'face (list look (get-text-property 0 'face new-bullet)))
+                                         new-bullet))
+                                      (bullet (or new-bullet
+                                                  (buffer-substring bullet-beg bullet-end)))
+                                      (indent (if org-slideboard-hanging-indent
+                                                  (make-string (* depth org-slideboard-list-indent) ?\s)
+                                                (buffer-substring-no-properties begin bullet-beg)))
+                                      ov)
+                                 ;; indentation (a zero-width overlay when there is none)
+                                 (setq ov (make-overlay begin bullet-beg nil t nil))
+                                 (overlay-put ov (if (= begin bullet-beg) 'before-string 'display)
+                                              indent)
+                                 (push ov org-slideboard--hide-overlays)
+                                 ;; bullet
+                                 (when new-bullet
+                                   (setq ov (make-overlay bullet-beg bullet-end nil t nil))
+                                   (overlay-put ov 'display new-bullet)
+                                   (push ov org-slideboard--hide-overlays))
+                                 ;; wrapped lines start under the item text: the prefix is the
+                                 ;; indentation, an invisible copy of the bullet (same width)
+                                 ;; and the space after it
+                                 (when org-slideboard-hanging-indent
+                                   (let ((ghost (if (and bg (not (string-prefix-p "unspecified" bg)))
+                                                    (propertize (substring-no-properties bullet)
+                                                                'face (list (list :foreground bg)
+                                                                            (or (get-text-property 0 'face bullet)
+                                                                                (get-char-property bullet-beg 'face))))
+                                                  (make-string (string-width bullet) ?\s))))
+                                     (setq ov (make-overlay text-beg end nil t nil))
+                                     (overlay-put ov 'wrap-prefix
+                                                  (concat indent ghost
+                                                          (buffer-substring-no-properties bullet-end text-beg)))
+                                     ;; nested items lie inside their parent's overlay
+                                     (overlay-put ov 'priority (+ 10 depth))
+                                     (push ov org-slideboard--hide-overlays))))))))))))
 
 (defun org-slideboard--previews-on-p ()
   "Return whether Org's inline images are shown in the current buffer."
@@ -3922,7 +3937,7 @@ Macros that cannot be expanded are removed.  TEMPLATES defaults to
                (if value
                    (org-slideboard--expand-macros-in-string
                     (org-slideboard--strip-snippets value) templates (1+ depth))
-		 ""))))
+                 ""))))
          string t t)))))
 
 (defun org-slideboard--keyword-lines (value)
