@@ -421,7 +421,8 @@ See `org-slideboard--latex-size-setting'.")
   "If non-nil, hide beamer and babel clutter during the show.
 That is drawers, keyword lines, commented-out lines (#+COMMENT:, and
 #, ##, ### ... followed by a space, outside code blocks), source blocks
-shown only as results, stray LaTeX lines and table rows of column width
+shown only as results, the header arguments of #+begin_src lines (all
+after the language), stray LaTeX lines and table rows of column width
 and alignment cookies, such as | <l> | <r10> |."
   :type 'boolean
   :group 'org-slideboard)
@@ -1038,10 +1039,17 @@ left alone."
                  (block-end (save-excursion
                               (when (re-search-forward "^[ \t]*#\\+end_src.*\n?" end t)
                                 (match-end 0)))))
-            (when (and block-end
-                       (or (memq (org-slideboard--src-mode info) '(results none))
-                           (equal (car info) "slideboard-elisp")))
-              (org-slideboard--hide-region block-beg block-end))
+            (if (and block-end
+                     (or (memq (org-slideboard--src-mode info) '(results none))
+                         (equal (car info) "slideboard-elisp")))
+                (org-slideboard--hide-region block-beg block-end)
+              ;; a block that is shown: hide the switches and header
+              ;; arguments after the language on its #+begin_src line
+              (save-excursion
+                (save-match-data
+                  (goto-char block-beg)
+                  (when (looking-at "^[ \t]*#\\+begin_src[ \t]+[^ \t\n]+\\([ \t]+.*\\)$")
+                    (org-slideboard--hide-region (match-beginning 1) (match-end 1))))))
             (when block-end (goto-char block-end))))
         ;; table rows of width and alignment cookies, which export
         ;; leaves out too.  They are displayed as nothing rather than
